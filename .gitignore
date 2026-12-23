@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .env
 chroma_db/
+.pytest_temp/
+.pytest_cache/
