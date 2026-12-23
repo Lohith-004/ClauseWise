@@ -26,9 +26,11 @@ def generate_query_embedding(question):
     return response.json()["embeddings"][0]
 
 
-def retrieve_relevant_chunks(question, top_k=3):
+def retrieve_relevant_chunks(question, top_k=3, max_distance=0.75):
     """
-    Retrieve the most relevant document chunks for a question.
+    Retrieve relevant document chunks and filter out weak matches.
+
+    Lower cosine distance indicates a more relevant result.
     """
     query_embedding = generate_query_embedding(question)
 
@@ -44,15 +46,24 @@ def retrieve_relevant_chunks(question, top_k=3):
 
     documents = results.get("documents", [[]])[0]
     metadatas = results.get("metadatas", [[]])[0]
+    distances = results.get("distances", [[]])[0]
 
-    for document, metadata in zip(documents, metadatas):
-
+    for document, metadata, distance in zip(
+        documents,
+        metadatas,
+        distances
+    ):
         if not document:
+            continue
+
+        # Ignore results that are too far from the question.
+        if distance is not None and distance > max_distance:
             continue
 
         retrieved_chunks.append({
             "text": document,
-            "metadata": metadata or {}
+            "metadata": metadata or {},
+            "distance": distance
         })
 
     return retrieved_chunks

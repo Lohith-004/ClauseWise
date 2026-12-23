@@ -73,12 +73,159 @@ def test_retrieve_relevant_chunks(monkeypatch):
     )
 
     assert len(results) == 1
-
     assert results[0]["text"] == (
         "Employees must provide 90 days notice."
     )
-
     assert results[0]["metadata"]["source"] == "policy.pdf"
+    assert results[0]["distance"] == 0.1
+
+
+def test_retrieve_relevant_chunks_filters_weak_matches(
+    monkeypatch
+):
+
+    class MockCollection:
+
+        def query(self, **kwargs):
+            return {
+                "documents": [[
+                    "Relevant policy content",
+                    "Unrelated resume content"
+                ]],
+                "metadatas": [[
+                    {"source": "policy.pdf", "page": 1},
+                    {"source": "resume.pdf", "page": 2}
+                ]],
+                "distances": [[0.3, 0.9]]
+            }
+
+    monkeypatch.setattr(
+        retriever,
+        "generate_query_embedding",
+        lambda question: [0.1, 0.2, 0.3]
+    )
+
+    monkeypatch.setattr(
+        retriever,
+        "get_collection",
+        lambda: MockCollection()
+    )
+
+    results = retriever.retrieve_relevant_chunks(
+        "What is the policy?",
+        max_distance=0.75
+    )
+
+    assert len(results) == 1
+    assert results[0]["text"] == "Relevant policy content"
+
+
+def test_retrieve_relevant_chunks_accepts_exact_threshold(
+    monkeypatch
+):
+
+    class MockCollection:
+
+        def query(self, **kwargs):
+            return {
+                "documents": [["Boundary content"]],
+                "metadatas": [[
+                    {"source": "policy.pdf", "page": 1}
+                ]],
+                "distances": [[0.75]]
+            }
+
+    monkeypatch.setattr(
+        retriever,
+        "generate_query_embedding",
+        lambda question: [0.1, 0.2, 0.3]
+    )
+
+    monkeypatch.setattr(
+        retriever,
+        "get_collection",
+        lambda: MockCollection()
+    )
+
+    results = retriever.retrieve_relevant_chunks(
+        "What is the policy?",
+        max_distance=0.75
+    )
+
+    assert len(results) == 1
+
+
+def test_retrieve_relevant_chunks_rejects_all_weak_matches(
+    monkeypatch
+):
+
+    class MockCollection:
+
+        def query(self, **kwargs):
+            return {
+                "documents": [[
+                    "Weak match one",
+                    "Weak match two"
+                ]],
+                "metadatas": [[
+                    {"source": "policy.pdf", "page": 1},
+                    {"source": "resume.pdf", "page": 2}
+                ]],
+                "distances": [[0.9, 1.1]]
+            }
+
+    monkeypatch.setattr(
+        retriever,
+        "generate_query_embedding",
+        lambda question: [0.1, 0.2, 0.3]
+    )
+
+    monkeypatch.setattr(
+        retriever,
+        "get_collection",
+        lambda: MockCollection()
+    )
+
+    results = retriever.retrieve_relevant_chunks(
+        "Does the company provide insurance?",
+        max_distance=0.75
+    )
+
+    assert results == []
+
+
+def test_retrieve_relevant_chunks_handles_missing_distances(
+    monkeypatch
+):
+
+    class MockCollection:
+
+        def query(self, **kwargs):
+            return {
+                "documents": [["Policy content"]],
+                "metadatas": [[
+                    {"source": "policy.pdf", "page": 1}
+                ]],
+                "distances": [[]]
+            }
+
+    monkeypatch.setattr(
+        retriever,
+        "generate_query_embedding",
+        lambda question: [0.1, 0.2, 0.3]
+    )
+
+    monkeypatch.setattr(
+        retriever,
+        "get_collection",
+        lambda: MockCollection()
+    )
+
+    results = retriever.retrieve_relevant_chunks(
+        "What is the policy?"
+    )
+
+    assert results == []
 
 
 def test_retrieve_all_documents(monkeypatch):
